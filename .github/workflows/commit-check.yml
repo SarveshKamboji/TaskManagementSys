@@ -1,68 +1,38 @@
+name: Commit Check
 
-name: Commit Message Check
-
+# Every commit in a pull request must look like:  type(scope): message
+# Examples:  feat(task): add due date   |   fix(user): trim name   |   docs: update README
 on:
-  push:
-    branches:
-      - main
-      - master
-
   pull_request:
-    branches:
-      - main
-      - master
-
-permissions:
-  contents: read
-  pull-requests: read
+    types: [opened, synchronize, reopened]
 
 jobs:
-  commit-check:
+  commit-messages:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0   # we need the full history to list the PR's commits
 
-      - name: Validate Commit Messages
-        shell: bash
+      - name: Check commit messages
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          CURRENT_SHA: ${{ github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-
         run: |
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            RANGE="$BASE_SHA..$HEAD_SHA"
-          else
-            if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
-              RANGE="$CURRENT_SHA"
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?: .{1,72}$'
+          bad=0
+          # merge commits are skipped, only real commits are checked
+          while IFS=$'\t' read -r sha subject; do
+            if [[ "$subject" =~ $pattern ]]; then
+              echo "OK   ${sha:0:7}  $subject"
             else
-              RANGE="$BEFORE_SHA..$CURRENT_SHA"
+              echo "::error::Bad commit message in ${sha:0:7}: \"$subject\""
+              bad=1
             fi
+          done < <(git log --no-merges --format='%H%x09%s' "$BASE_SHA..$HEAD_SHA")
+
+          if [ "$bad" -ne 0 ]; then
+            echo "Commit messages must look like: type(scope): message (max 72 chars)"
+            echo "Allowed types: feat fix docs style refactor perf test build ci chore revert"
           fi
-
-          MESSAGES=$(git log --no-merges --format=%s "$RANGE")
-
-          if [ -z "$MESSAGES" ]; then
-            echo "No commits to validate."
-            exit 0
-          fi
-
-          while IFS= read -r message; do
-
-            if ! [[ "$message" =~ ^(feat|fix|docs|style|refactor|test|chore|perf|build|ci)(\(.+\))?:\ .+ ]]; then
-
-              echo "Invalid commit message: $message"
-              echo "Expected format: type(scope): description"
-            
-              exit 1
-            fi
-
-          done <<< "$MESSAGES"
-
-          echo "All commit messages are valid."
+          exit $bad
