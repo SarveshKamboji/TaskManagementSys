@@ -1,7 +1,7 @@
 name: Commit Check
 
 # Every commit in a pull request must look like:  type(scope): message
-# Examples:  feat(task): add due date   |   fix(user): trim name   |   docs: update README
+# Examples:  feat(task): add due date   |   fix(user): trim name   |   docs: update README FILE
 on:
   pull_request:
     types: [opened, synchronize, reopened]
