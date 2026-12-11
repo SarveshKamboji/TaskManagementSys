@@ -30,7 +30,7 @@ jobs:
               bad=1
             fi
           done < <(git log --no-merges --format='%H%x09%s' "$BASE_SHA..$HEAD_SHA")
- 
+
           if [ "$bad" -ne 0 ]; then
             echo "Commit messages must look like: type(scope): message (max 72 chars)"
             echo "Allowed types: feat fix docs style refactor perf test build ci chore revert"
