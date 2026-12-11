@@ -1,0 +1,53 @@
+
+name: Commit Message Check
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+  pull_request:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  commit-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate Commit Messages
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            RANGE="origin/${{ github.base_ref }}..HEAD"
+          else
+            RANGE="${{ github.event.before }}..${{ github.sha }}"
+          fi
+
+          MESSAGES=$(git log --format=%s "$RANGE")
+
+          if [ -z "$MESSAGES" ]; then
+            echo "No new commits to validate."
+            exit 0
+          fi
+
+          while IFS= read -r message; do
+            if ! [[ "$message" =~ ^(feat|fix|docs|style|refactor|test|chore|perf|build|ci)(\(.+\))?:\ .+ ]]; then
+              echo "Invalid commit message: $message"
+              echo "Use: type(scope): description"
+              exit 1
+            fi
+          done <<< "$MESSAGES"
+
+          echo "All commit messages are valid."
