@@ -28,26 +28,41 @@ jobs:
 
       - name: Validate Commit Messages
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
         run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            RANGE="origin/${{ github.base_ref }}..HEAD"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            RANGE="$BASE_SHA..$HEAD_SHA"
           else
-            RANGE="${{ github.event.before }}..${{ github.sha }}"
+            if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+              RANGE="$CURRENT_SHA"
+            else
+              RANGE="$BEFORE_SHA..$CURRENT_SHA"
+            fi
           fi
 
-          MESSAGES=$(git log --format=%s "$RANGE")
+          MESSAGES=$(git log --no-merges --format=%s "$RANGE")
 
           if [ -z "$MESSAGES" ]; then
-            echo "No new commits to validate."
+            echo "No commits to validate."
             exit 0
           fi
 
           while IFS= read -r message; do
+
             if ! [[ "$message" =~ ^(feat|fix|docs|style|refactor|test|chore|perf|build|ci)(\(.+\))?:\ .+ ]]; then
+
               echo "Invalid commit message: $message"
-              echo "Use: type(scope): description"
+              echo "Expected format: type(scope): description"
+
               exit 1
             fi
+
           done <<< "$MESSAGES"
 
           echo "All commit messages are valid."
